@@ -220,7 +220,7 @@
     const bar = make("nav", "tabs");
     bar.setAttribute("aria-label", "The clan's pages");
     for (const [id, label] of TABS) {
-      const link = make("a", "tab", label);
+      const link = make("a", id === "join" ? "tab tab--join" : "tab", label);
       link.href = `#${id}`;
       link.dataset.tab = id;
       bar.appendChild(link);
