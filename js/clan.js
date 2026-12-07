@@ -333,6 +333,72 @@
     return section;
   }
 
+  // --- MVP of the day: the best battles today (or yesterday, until someone has played enough today) -------
+  // Points a battle, by the Spotted score's own rules (without the point for playing): a win 2, every 500
+  // damage 1, a kill 2, a tank spotted 1. Days run from midnight UTC (the clan log's daily snapshot).
+  const MVP_BATTLES = 3;   // at least this many battles that day
+  const MVP_RUNNERS_UP = 2;
+  const dayPoints = (day) => (day.wins * 2 + day.damage / 500 + day.frags * 2 + day.spotted) / day.battles;
+
+  /** The day's best: [{ member, day, points }], best first; [] when nobody played enough. */
+  function bestOfDay(key) {
+    return (data.log?.members ?? []).filter((member) => member[key]?.battles >= MVP_BATTLES)
+      .map((member) => ({ member, day: member[key], points: dayPoints(member[key]) }))
+      .sort((a, b) => b.points - a.points);
+  }
+
+  function makeMvp() {
+    let key = "today";
+    let ranked = bestOfDay(key);
+    if (!ranked.length) { key = "yesterday"; ranked = bestOfDay(key); }
+    if (!data.log) return null;   // no clan log: nothing to go on
+    const section = make("section", "section");
+    section.appendChild(make("h2", "section-title", key === "today" || !ranked.length ? "MVP of the day" : "Yesterday's MVP"));
+    if (!ranked.length) {
+      // Nobody has played enough yet today (and there's no yesterday): an empty card that says what it takes.
+      const empty = make("div", "mvp mvp--empty");
+      const badge = make("span", "mvp-badge", "MVP");
+      badge.setAttribute("aria-hidden", "true");
+      const body = make("div", "mvp-body");
+      body.append(make("span", "mvp-name", "Up for grabs"),
+        make("span", "mvp-line", `No one has played ${MVP_BATTLES} battles yet today. The best battles of the day take it.`));
+      empty.append(badge, body);
+      section.appendChild(empty);
+      return section;
+    }
+    const [{ member, day, points }, ...rest] = ranked;
+    const card = make("div", "mvp");
+    const badge = make("span", "mvp-badge", "MVP");
+    badge.setAttribute("aria-hidden", "true");
+    const body = make("div", "mvp-body");
+    const line = [
+      `${number(day.battles)} battles`,
+      `${percent((day.wins / day.battles) * 100)} won`,
+      `${number(day.damage / day.battles)} damage`,
+      `${(day.frags / day.battles).toFixed(1)} kills`,
+      `${(day.spotted / day.battles).toFixed(1)} spots a battle`,
+    ].join(" · ");
+    body.append(nameWithFlairs(member, "mvp-name"), make("span", "mvp-line", line));
+    if (rest.length) {
+      const runners = make("span", "mvp-runners", "Next: ");
+      rest.slice(0, MVP_RUNNERS_UP).forEach(({ member: other, points: theirs }, index) => {
+        if (index) runners.append(", ");
+        runners.append(nameLink(other.nickname, "mvp-runner"), ` (${theirs.toFixed(1)})`);
+      });
+      body.appendChild(runners);
+    }
+    const score = make("div", "mvp-score");
+    score.append(make("strong", "", points.toFixed(1)), make("span", "", "points a battle"));
+    card.append(badge, body, score);
+    // When the day starts, in the visitor's own time (midnight UTC).
+    const start = new Date(`${data.log.today}T00:00:00Z`);
+    if (key === "yesterday") start.setUTCDate(start.getUTCDate() - 1);
+    const from = start.toLocaleString([], key === "today" ? { hour: "2-digit", minute: "2-digit" } : { weekday: "long", hour: "2-digit", minute: "2-digit" });
+    section.append(card, make("p", "section-note",
+      `The best battles ${key === "today" ? `since ${from}` : `of the day from ${from}`}, with ${MVP_BATTLES}+ battles. Points a battle: a win 2, every 500 damage 1, a kill 2, a tank spotted 1.`));
+    return section;
+  }
+
   /** The three who gained the most score this week. */
   function makePodium() {
     const section = make("section", "section");
@@ -601,7 +667,8 @@
         const members = data.clan.members ?? [];
         const row = make("div", "overview-row");
         row.append(makePodium(), makeFeed());
-        element.replaceChildren(...(ABOUT ? [makeAbout()] : []), makeStats(members), makeStandouts(members), row, makeTrends());
+        const mvp = makeMvp();
+        element.replaceChildren(...(ABOUT ? [makeAbout()] : []), makeStats(members), ...(mvp ? [mvp] : []), makeStandouts(members), row, makeTrends());
       },
     };
   }

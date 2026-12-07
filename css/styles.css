@@ -78,6 +78,49 @@ body {
 
 /* 4. Standouts --------------------------------------------------------------------------------------- */
 .standouts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
+/* MVP of the day: one gold card, the MVP badge on the left and the points a battle on the right. */
+.mvp {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1.1rem;
+  padding: 1.1rem 1.3rem;
+  border: 1px solid rgba(245, 197, 66, 0.55);
+  border-radius: 0.7rem;
+  background: linear-gradient(105deg, rgba(245, 197, 66, 0.16), rgba(255, 166, 77, 0.06) 45%, var(--panel) 80%);
+  box-shadow: 0 0 1.5rem rgba(245, 197, 66, 0.12);
+}
+.mvp-badge {
+  display: grid;
+  place-items: center;
+  width: 3.4rem;
+  height: 3.4rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe9a6, #f5c542 45%, #b8860b);
+  box-shadow: 0 0 1rem rgba(245, 197, 66, 0.45), inset 0 -0.2rem 0.4rem rgba(0, 0, 0, 0.25);
+  color: #3a2600;
+  font-size: 0.9rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.mvp-body { display: grid; gap: 0.3rem; min-width: 0; }
+/* Nobody yet: the same card, dimmed. */
+.mvp--empty { border-style: dashed; background: var(--panel); box-shadow: none; }
+.mvp--empty .mvp-badge { filter: grayscale(0.8); opacity: 0.55; }
+.mvp--empty .mvp-name { color: var(--text-soft); }
+.mvp-name { overflow: hidden; color: #ffd866; font-size: 1.35rem; font-weight: 800; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.mvp-name:hover, .mvp-name:focus-visible { color: #ffe9a6; outline: none; }
+.mvp-line { color: var(--text-soft); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.mvp-runners { color: var(--text-muted); font-size: 0.78rem; }
+.mvp-runner { color: var(--text-soft); text-decoration: none; }
+.mvp-runner:hover, .mvp-runner:focus-visible { color: var(--accent); outline: none; }
+.mvp-score { display: grid; justify-items: end; gap: 0.1rem; text-align: right; }
+.mvp-score strong { color: #ffd866; font-size: 1.9rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+.mvp-score span { color: var(--text-muted); font-size: 0.72rem; }
+@media (max-width: 560px) {
+  .mvp { grid-template-columns: auto minmax(0, 1fr); }
+  .mvp-score { grid-column: 1 / -1; justify-items: start; text-align: left; }
+}
 .standout { display: grid; gap: 0.3rem; padding: 1rem 1.1rem; border: 1px solid rgba(255, 166, 77, 0.3); border-radius: 0.6rem; background: linear-gradient(to bottom, rgba(255, 166, 77, 0.08), var(--panel) 70%); }
 .standout-label { color: var(--accent); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 .standout-name { overflow: hidden; color: var(--text); font-size: 1.15rem; font-weight: 700; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
