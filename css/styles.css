@@ -62,7 +62,7 @@ body {
 
 /* 3. The clan ---------------------------------------------------------------------------------------- */
 .hero { display: flex; flex-direction: column; align-items: center; margin-top: 2rem; text-align: center; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95); }
-.hero-emblem { width: 8rem; height: 8rem; object-fit: contain; filter: drop-shadow(0 0.75rem 1.5rem rgba(0, 0, 0, 0.8)); animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.hero-emblem { width: auto; height: 9rem; object-fit: contain; filter: drop-shadow(0 0.75rem 1.5rem rgba(0, 0, 0, 0.8)); animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .hero-tag-bracket { color: var(--text); }
 .hero-tag { margin: 1rem 0 0; color: var(--accent); font-size: 1.1rem; font-weight: 700; letter-spacing: 0.2em; }
 .hero-name { margin: 0.2rem 0 0; font-size: clamp(2.6rem, 8vw, 4.5rem); font-weight: 800; line-height: 1; letter-spacing: -0.01em; }

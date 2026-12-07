@@ -181,13 +181,13 @@
 
   function makeHero(clan) {
     const hero = make("header", "hero");
-    const emblem = safeImage(clan.emblem);
-    if (emblem) {
-      const image = make("img", "hero-emblem");
-      image.src = emblem;
-      image.alt = "";
-      hero.appendChild(image);
-    }
+    // Our own logo (assets/logo.webp), sharper than the emblem Wargaming gives.
+    const image = make("img", "hero-emblem");
+    image.src = "assets/logo.webp";
+    image.width = 324;
+    image.height = 480;
+    image.alt = "";
+    hero.appendChild(image);
     // [D4ME]: the brackets in the page's own colour, the tag in the clan's.
     const tag = make("p", "hero-tag");
     const letters = make("span", "hero-tag-letters", clan.tag);
@@ -1039,12 +1039,6 @@
 
     document.title = `[${clan.tag}] ${clan.name}`;   // "[D4ME] Dopamine™" (the name comes with its ™)
     document.getElementById("brand").textContent = clan.name || "Dopamine";
-    const emblem = safeImage(clan.emblem);
-    if (emblem) {
-      let icon = document.querySelector('link[rel="icon"]');
-      if (!icon) { icon = make("link"); icon.rel = "icon"; document.head.appendChild(icon); }
-      icon.href = emblem;
-    }
     updated.textContent = `Updated ${new Date(clan.at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`;
 
     const nextHero = makeHero(clan);
