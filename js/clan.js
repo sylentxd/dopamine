@@ -30,6 +30,7 @@
   const FEED_SHOWN = 12;
   const QUIET_DAYS = 7;
   const INACTIVE_DAYS = 30;
+  const PLAYING_MINUTES = 30;      // "Playing now": a battle in this many minutes
   const DAY = 86400;
 
   const app = document.getElementById("app");
@@ -132,10 +133,14 @@
     return data;
   }
 
+  /** A battle in the last PLAYING_MINUTES: most likely still playing. */
+  const playingNow = (member) => member.lastBattle > 0 && Date.now() / 1000 - member.lastBattle < PLAYING_MINUTES * 60;
+
   /** How active a member is, from their last battle. */
   function activity(member) {
     if (!member.lastBattle) return { id: "inactive", label: "Never played" };
     const days = (Date.now() / 1000 - member.lastBattle) / DAY;
+    if (playingNow(member)) return { id: "now", label: "Playing now" };
     if (days < QUIET_DAYS) return { id: "active", label: "Played this week" };
     if (days < INACTIVE_DAYS) return { id: "quiet", label: `Quiet for ${Math.floor(days)} days` };
     return { id: "inactive", label: `Inactive for ${Math.floor(days)} days` };
@@ -261,7 +266,7 @@
     const sum = (key) => members.reduce((total, member) => total + member[key], 0);
     const battles = sum("battles");
     const rated = members.filter((member) => member.rating);
-    const active = members.filter((member) => activity(member).id === "active").length;
+    const active = members.filter((member) => ["now", "active"].includes(activity(member).id)).length;
     const winRate = per(sum("wins"), battles) * 100;
     const scored = (data.log?.members ?? []).filter((member) => member.wn8 != null);
     const box = make("section", "stats");
@@ -343,6 +348,85 @@
     }
     section.append(list, make("p", "section-note",
       `One card each: when the best at something already has a card, it goes to the next best. WN8, win rate and damage among members with ${number(STANDOUT_BATTLES)}+ battles.`));
+    return section;
+  }
+
+  // --- Playing now: who's had a battle in the last PLAYING_MINUTES -----------------------------------------
+  // Wargaming only knows a battle once it's over, and the clan's numbers are up to 10 minutes old, so
+  // someone in their first battle shows up a little late.
+
+  function makePlaying(members) {
+    const section = make("section", "section");
+    section.appendChild(make("h2", "section-title", "Playing now"));
+    const playing = members.filter(playingNow).sort((a, b) => b.lastBattle - a.lastBattle);
+    if (!playing.length) {
+      const last = members.filter((member) => member.lastBattle > 0).sort((a, b) => b.lastBattle - a.lastBattle)[0];
+      const note = make("p", "panel-note", "Nobody's in battle right now.");
+      if (last) note.append(" Last one in: ", nameLink(last.nickname), `, ${ago(last.lastBattle)}.`);
+      section.appendChild(note);
+      return section;
+    }
+    const list = make("ul", "playing");
+    const fire = onFire();
+    for (const member of playing) {
+      const item = make("li", "playing-member");
+      const dot = make("span", "playing-dot");
+      dot.setAttribute("aria-hidden", "true");
+      item.append(dot, nameWithFlairs(member, "playing-name", fire), make("span", "playing-when", `last battle ${ago(member.lastBattle)}`));
+      list.appendChild(item);
+    }
+    section.append(list, make("p", "section-note",
+      `Members with a battle in the last ${PLAYING_MINUTES} minutes. Wargaming adds a battle once it's over, so it runs a few minutes behind. Jump in and ask for a platoon!`));
+    return section;
+  }
+
+  // --- Member of the week: the best battles over the clan log's week ---------------------------------------
+
+  /** The week's best: [{ member, week, points }], best first ([] without the week's damage, kills and spots). */
+  function bestOfWeek() {
+    return (data.log?.members ?? []).filter((member) => member.week?.battles >= WEEK_BATTLES && member.week.damage != null)
+      .map((member) => ({ member, week: member.week, points: dayPoints(member.week) }))
+      .sort((a, b) => b.points - a.points);
+  }
+
+  function makeMemberOfWeek() {
+    if (!data.log) return null;
+    const ranked = bestOfWeek();
+    const section = make("section", "section");
+    section.appendChild(make("h2", "section-title", "Member of the week"));
+    const card = make("div", `mvp mvp--week${ranked.length ? "" : " mvp--empty"}`);
+    const badge = make("span", "mvp-badge", "★");
+    badge.setAttribute("aria-hidden", "true");
+    const body = make("div", "mvp-body");
+    if (!ranked.length) {
+      body.append(make("span", "mvp-name", "Up for grabs"),
+        make("span", "mvp-line", `No one has played ${WEEK_BATTLES} battles this week yet. The best week takes it.`));
+      card.append(badge, body);
+      section.appendChild(card);
+      return section;
+    }
+    const [{ member, week, points }, ...rest] = ranked;
+    const line = [
+      `${number(week.battles)} battles`,
+      `${percent((week.wins / week.battles) * 100)} won`,
+      `${number(week.damage / week.battles)} damage`,
+      `${(week.frags / week.battles).toFixed(1)} kills`,
+      `${(week.spotted / week.battles).toFixed(1)} spots a battle`,
+    ].join(" · ");
+    body.append(nameWithFlairs(member, "mvp-name"), make("span", "mvp-line", line));
+    if (rest.length) {
+      const runners = make("span", "mvp-runners", "Next: ");
+      rest.slice(0, MVP_RUNNERS_UP).forEach(({ member: other, points: theirs }, index) => {
+        if (index) runners.append(", ");
+        runners.append(nameLink(other.nickname, "mvp-runner"), ` (${theirs.toFixed(1)})`);
+      });
+      body.appendChild(runners);
+    }
+    const score = make("div", "mvp-score");
+    score.append(make("strong", "", points.toFixed(1)), make("span", "", "points a battle"));
+    card.append(badge, body, score);
+    section.append(card, make("p", "section-note",
+      `The best battles since ${shortDate(data.log.since)}, with ${WEEK_BATTLES}+ battles. Points as for the MVP of the day.`));
     return section;
   }
 
@@ -680,8 +764,12 @@
         const members = data.clan.members ?? [];
         const row = make("div", "overview-row");
         row.append(makePodium(), makeFeed());
-        const mvp = makeMvp();
-        element.replaceChildren(...(ABOUT ? [makeAbout()] : []), makeStats(members), ...(mvp ? [mvp] : []), makeStandouts(members), row, makeTrends());
+        // MVP of the day and Member of the week, side by side on a wide screen.
+        const best = [makeMvp(), makeMemberOfWeek()].filter(Boolean);
+        const bestRow = make("div", "mvp-row");
+        bestRow.append(...best);
+        element.replaceChildren(...(ABOUT ? [makeAbout()] : []), makeStats(members), makePlaying(members),
+          ...(best.length ? [bestRow] : []), makeStandouts(members), row, makeTrends());
       },
     };
   }
@@ -769,7 +857,9 @@
       if (!data.clan) return;
       const extra = logged();
       const everyone = (data.clan.members ?? []).map((member) => ({ ...member, wn8: extra.get(member.accountId)?.wn8 ?? null, week: extra.get(member.accountId)?.week ?? null }));
-      const byActivity = (id) => everyone.filter((member) => id === "all" || activity(member).id === id);
+      // "Played this week" takes in those playing now too.
+      const kind = (member) => (activity(member).id === "now" ? "active" : activity(member).id);
+      const byActivity = (id) => everyone.filter((member) => id === "all" || kind(member) === id);
       for (const [id, chip] of chipButtons) {
         chip.textContent = `${chip.dataset.label} (${byActivity(id).length})`;
         chip.classList.toggle("chip--on", id === view.activity);
