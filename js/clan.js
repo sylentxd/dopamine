@@ -212,9 +212,20 @@
   const panels = {};   // id → { element, draw() }
   let tabBar = null;
   const currentTab = () => {
-    const id = location.hash.slice(1);
+    const id = location.hash.slice(1).split("?")[0];
     return TABS.some(([tab]) => tab === id) ? id : "overview";
   };
+
+  // A tab's filters ride in the hash after its id ("#members?sort=wn8&q=kat", "#roster?tier=8"), so a view
+  // can be bookmarked, shared or gone back to. Defaults are left out. A bare "#members" (the tab links)
+  // keeps the filters as they are; with a "?" the hash says everything, and what it leaves out is the default.
+  const hashParams = () => (location.hash.includes("?") ? new URLSearchParams(location.hash.split("?")[1]) : null);
+  function writeHash(tab, params) {
+    if (currentTab() !== tab) return;
+    const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== "")).toString();
+    const hash = `#${tab}${query ? `?${query}` : ""}`;
+    if (location.hash !== hash) window.history.replaceState(null, "", hash);
+  }
 
   function makeTabs() {
     const bar = make("nav", "tabs");
@@ -237,6 +248,8 @@
       else link.removeAttribute("aria-current");
     }
     for (const [tab, panel] of Object.entries(panels)) panel.element.hidden = tab !== id;
+    const params = hashParams();
+    if (params) panels[id].read?.(params);
     panels[id].draw();
     if (id === "roster" && !data.roster && !data.rosterError) loadRoster();
   }
@@ -742,7 +755,17 @@
       "WN8 and \"This week\" (battles since a week ago) come from the clan log, which looks at a few members every few minutes."));
     element.appendChild(section);
 
+    function read(params) {
+      const sort = params.get("sort");
+      view.sort = SORTS.some(([id]) => id === sort) ? sort : "role";
+      const show = params.get("show");
+      view.activity = ACTIVITY.some(([id]) => id === show) ? show : "all";
+      search.value = params.get("q") ?? "";
+      view.search = search.value.trim().toLowerCase();
+    }
+
     function draw() {
+      writeHash("members", { sort: view.sort === "role" ? "" : view.sort, show: view.activity === "all" ? "" : view.activity, q: search.value.trim() });
       if (!data.clan) return;
       const extra = logged();
       const everyone = (data.clan.members ?? []).map((member) => ({ ...member, wn8: extra.get(member.accountId)?.wn8 ?? null, week: extra.get(member.accountId)?.week ?? null }));
@@ -772,7 +795,7 @@
         tbody.appendChild(row);
       }
     }
-    return { element, draw };
+    return { element, draw, read };
   }
 
   function makeRow(member, fire) {
@@ -926,7 +949,17 @@
       "Who has played each tank (Wargaming only says played, not still in the garage), most battles first."));
     element.appendChild(section);
 
+    function read(params) {
+      const tier = Number(params.get("tier"));
+      view.tier = tierButtons.some(([id]) => id === tier) ? tier : 10;
+      const type = params.get("type");
+      view.type = typeButtons.some(([id]) => id === type) ? type : "all";
+      search.value = params.get("q") ?? "";
+      view.search = search.value.trim().toLowerCase();
+    }
+
     function draw() {
+      writeHash("roster", { tier: view.tier === 10 ? "" : view.tier, type: view.type === "all" ? "" : view.type, q: search.value.trim() });
       for (const [tier, chip] of tierButtons) { chip.classList.toggle("chip--on", tier === view.tier); chip.setAttribute("aria-pressed", String(tier === view.tier)); }
       for (const [id, chip] of typeButtons) { chip.classList.toggle("chip--on", id === view.type); chip.setAttribute("aria-pressed", String(id === view.type)); }
       if (!data.roster) {
@@ -941,7 +974,7 @@
       list.replaceChildren(...shown.map(makeTank));
       if (!shown.length) list.appendChild(make("li", "panel-note", "No tank here."));
     }
-    return { element, draw };
+    return { element, draw, read };
   }
 
   function makeTank(tank) {
@@ -1126,11 +1159,16 @@
 
   if (!API) app.replaceChildren(make("p", "loading", "The helper isn't set up yet (js/config.js)."));
   else {
+    // Fresh numbers every REFRESH_MS while the page is in view, and at once on coming back to it after longer.
+    let lastLoad = Date.now();
     load();
-    setInterval(() => {
-      if (document.hidden) return;
+    const refresh = () => {
+      if (document.hidden || Date.now() - lastLoad < REFRESH_MS) return;
+      lastLoad = Date.now();
       load();
       if (data.roster && currentTab() === "roster") loadRoster();
-    }, REFRESH_MS);
+    };
+    setInterval(refresh, 60000);
+    document.addEventListener("visibilitychange", refresh);
   }
 })();
