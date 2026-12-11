@@ -186,11 +186,14 @@
 
   function makeHero(clan) {
     const hero = make("header", "hero");
-    // Our own logo (assets/logo.webp), sharper than the emblem Wargaming gives.
-    const image = make("img", "hero-emblem");
-    image.src = "assets/logo.webp";
-    image.width = 324;
-    image.height = 480;
+    // Our own logo (assets/logo.webp), sharper than the emblem Wargaming gives. Through the holidays
+    // (all of December up to and including 7 January) it wears a Santa hat; on 8 January it's back.
+    const now = new Date();
+    const christmas = now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() < 8);
+    const image = make("img", christmas ? "hero-emblem hero-emblem--xmas" : "hero-emblem");
+    image.src = christmas ? "assets/logo-xmas.webp" : "assets/logo.webp";
+    image.width = christmas ? 594 : 324;
+    image.height = christmas ? 600 : 480;
     image.alt = "";
     hero.appendChild(image);
     // [D4ME]: the brackets in the page's own colour, the tag in the clan's.
@@ -198,7 +201,31 @@
     const letters = make("span", "hero-tag-letters", clan.tag);
     if (clanColour(clan.color)) letters.style.color = clanColour(clan.color);
     tag.append(make("span", "hero-tag-bracket", "["), letters, make("span", "hero-tag-bracket", "]"));
-    hero.append(tag, make("h1", "hero-name", clan.name));
+    const name = make("h1", "hero-name", clan.name);
+    if (christmas) {
+      // Each letter a fairy light in the logo's bulb colours, twinkling out of step, over a strand of
+      // bulbs. aria-label keeps the name readable as one word for screen readers.
+      name.classList.add("hero-name--xmas");
+      name.setAttribute("aria-label", clan.name);
+      name.textContent = "";
+      [...clan.name].forEach((letter, i) => {
+        const bulb = make("span", `xmas-letter xmas-${i % 4}`, letter);
+        bulb.setAttribute("aria-hidden", "true");
+        bulb.style.animationDelay = `${-((i * 0.77) % 2.4).toFixed(2)}s`;
+        name.appendChild(bulb);
+      });
+    }
+    hero.append(tag, name);
+    if (christmas) {
+      const strand = make("div", "xmas-strand");
+      strand.setAttribute("aria-hidden", "true");
+      for (let i = 0; i < 14; i++) {
+        const bulb = make("span", `xmas-bulb xmas-${i % 4}`);
+        bulb.style.animationDelay = `${-((i * 0.53) % 2.4).toFixed(2)}s`;
+        strand.appendChild(bulb);
+      }
+      hero.appendChild(strand);
+    }
     if (clan.motto) hero.appendChild(make("p", "hero-motto", clan.motto));
     const bits = [`${number(clan.count)} member${clan.count === 1 ? "" : "s"}`, "EU server"];
     if (clan.leader) bits.push(`led by ${clan.leader}`);
