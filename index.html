@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-look="b">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,17 +12,16 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geom:ital,wght@0,300..900;1,300..900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/look.css">
 </head>
 <body>
   <!-- A random World of Tanks screenshot behind the page, darkened (Spotted's pictures). -->
   <div class="backdrop" id="backdrop" aria-hidden="true"></div>
 
-  <header class="topbar">
-    <a class="topbar-brand" href="./" id="brand">Dopamine</a>
-    <nav class="topbar-links" aria-label="Elsewhere">
-      <a href="https://spotted.sylent.eu/">Look yourself up on Spotted ↗</a>
-    </nav>
-  </header>
+  <!-- The menu (js/clan.js: makeTabs): at the bottom of the screen on phones. -->
+  <nav class="nav" id="nav" aria-label="The clan's pages">
+    <a class="nav-brand" href="#overview"><img src="assets/logo.webp" alt="" width="324" height="480"><span id="brand">Dopamine</span></a>
+  </nav>
 
   <!-- Filled by js/clan.js: the clan, its numbers, every member. -->
   <main id="app">

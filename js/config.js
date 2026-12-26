@@ -19,6 +19,15 @@ window.DOPAMINE = {
     lead: "🧠 Dopamine acts on areas of the brain to give you feelings of pleasure, satisfaction and motivation.",
     schedule: "18:00–00:00",
     days: "3 days a week",
+    // For the countdown: which days (0 Sunday to 6 Saturday), from when and for how many hours, on this zone's clock.
+    // Without days there is no countdown, only the times above.
+    play: { days: [], from: "18:00", hours: 6, zone: "Europe/Berlin" },
+    // The Overview's three lines (all of the points below are on the Join page).
+    short: [
+      ["smile", "**Relaxed and friendly.** No stress, no demands, no toxicity."],
+      ["globe", "**Players from 13 countries.** We speak English, Hrvatski and Srpski."],
+      ["coins", "**Credit Boosters** every day at 8 PM CET."],
+    ],
     languages: ["English", "Hrvatski", "Srpski"],
     countries: ["ba", "cz", "de", "fi", "fr", "gb", "hr", "lv", "md", "nl", "rs", "tr", "dk"],
     points: [

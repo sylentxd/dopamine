@@ -27,7 +27,8 @@
   const STANDOUT_BATTLES = 1000;   // win rate and damage standouts need at least this many battles
   const WEEK_BATTLES = 20;         // "Hot streak" needs at least this many battles in the week
   const RISING_BATTLES = 5000;     // "Rising star": the best WN8 below this many battles
-  const FEED_SHOWN = 12;
+  const FEED_SHOWN = 5;
+  const STANDOUTS_SHOWN = 4;   // the rest behind "Show all"
   const QUIET_DAYS = 7;
   const INACTIVE_DAYS = 30;
   const PLAYING_MINUTES = 30;      // "Playing now": a battle in this many minutes
@@ -82,8 +83,8 @@
   const playerLink = (nickname) => `${SPOTTED}?player=${encodeURIComponent(nickname)}`;
   const nameLink = (nickname, className = "member-name") => {
     const link = make("a", className, nickname);
-    link.href = playerLink(nickname);
-    link.title = `${nickname} on Spotted`;
+    link.href = `#member?name=${encodeURIComponent(nickname)}`;
+    link.title = `${nickname}'s page`;
     return link;
   };
 
@@ -154,7 +155,7 @@
       "coccodrillo", "cs63", "cs632", "e100", "e50m", "elc4", "grille-15-6k-ultrawide-1", "hurrikan-1",
       "hurrikan-2", "leo1", "leo3", "maus2", "prototipo6", "rambo2", "rambo3", "rhm-panzerwagen",
       "rhmpanzerwagen", "sfac1", "strv2", "strv4", "t110e5-2", "taschenratte-comic", "tigerii",
-      "wte1002", "wte1003",
+      "wte1003",
     ];
     let last = "";
     try { last = localStorage.getItem("dopamine.background") || ""; } catch { /* fine */ }
@@ -165,7 +166,7 @@
     const backdrop = document.getElementById("backdrop");
     const image = new Image();
     image.onload = () => {
-      backdrop.style.backgroundImage = `url("${src}")`;
+      document.documentElement.style.setProperty("--hero-picture", `url("${src}")`);   // (css/look.css: .hero::before)
       backdrop.classList.add("backdrop--in");
     };
     image.src = src;
@@ -196,6 +197,8 @@
     image.height = christmas ? 600 : 480;
     image.alt = "";
     hero.appendChild(image);
+    const words = make("div", "hero-words");
+    hero.appendChild(words);
     // [D4ME]: the brackets in the page's own colour, the tag in the clan's.
     const tag = make("p", "hero-tag");
     const letters = make("span", "hero-tag-letters", clan.tag);
@@ -215,7 +218,7 @@
         name.appendChild(bulb);
       });
     }
-    hero.append(tag, name);
+    words.append(tag, name);
     if (christmas) {
       const strand = make("div", "xmas-strand");
       strand.setAttribute("aria-hidden", "true");
@@ -224,13 +227,20 @@
         bulb.style.animationDelay = `${-((i * 0.53) % 2.4).toFixed(2)}s`;
         strand.appendChild(bulb);
       }
-      hero.appendChild(strand);
+      words.appendChild(strand);
     }
-    if (clan.motto) hero.appendChild(make("p", "hero-motto", clan.motto));
+    if (clan.motto) words.appendChild(make("p", "hero-motto", clan.motto));
     const bits = [`${number(clan.count)} member${clan.count === 1 ? "" : "s"}`, "EU server"];
     if (clan.leader) bits.push(`led by ${clan.leader}`);
     if (clan.created) bits.push(`since ${new Date(clan.created * 1000).getFullYear()}`);
-    hero.appendChild(make("p", "hero-meta", bits.join(" · ")));
+    words.appendChild(make("p", "hero-meta", bits.join(" · ")));
+    const buttons = make("div", "hero-buttons");
+    const discord = makeDiscord("Join our Discord");
+    const join = make("a", "button button--main", "Join the clan");
+    join.href = "#join";
+    buttons.append(...(discord ? [discord] : []), join);
+    words.appendChild(buttons);
+    hero.appendChild(makeShort());
     return hero;
   }
 
@@ -240,6 +250,7 @@
     ["scoreboard", "Scoreboard"],
     ["roster", "Roster"],
     ["join", "Join"],
+    ["member", "Member"],
   ];
   const panels = {};   // id → { element, draw() }
   let tabBar = null;
@@ -259,33 +270,68 @@
     if (location.hash !== hash) window.history.replaceState(null, "", hash);
   }
 
+  // --- The menu: the pages, Discord and Spotted -----------------------------------------------------------
+
+  const icon = (body) => `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;   // our own drawings
+  const NAV_ICONS = {
+    overview: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
+    members: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5c2 .8 3.2 2.700 3.500 5.500"/>',
+    scoreboard: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 5.500H4.500c0 3 1.200 4.500 3.700 4.700M16 5.500h3.500c0 3-1.200 4.500-3.700 4.700M12 13v4M8.500 20h7M9.500 20c0-2 1-3 2.500-3s2.500 1 2.500 3"/>',
+    roster: '<path d="M3 16.500h18l-2 3H5zM6 16.500v-3h12v3M9 13.500v-3h6v3M15 11.500h7"/>',
+    join: '<circle cx="10" cy="8" r="3.500"/><path d="M3.500 20c.5-4 3-6 6.500-6 1.300 0 2.500.3 3.500.8M18 13.500v6M15 16.500h6"/>',
+  };
+  const DISCORD_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M19.300 5.300A17 17 0 0 0 15.100 4l-.6 1.200a15.500 15.500 0 0 0-5 0L8.900 4a17 17 0 0 0-4.200 1.300C2 9.300 1.300 13.200 1.700 17a17 17 0 0 0 5.200 2.600l1.100-1.800-1.700-.8.4-.3a12 12 0 0 0 10.600 0l.4.3-1.700.8 1.100 1.800a17 17 0 0 0 5.200-2.600c.5-4.500-.7-8.300-3-11.700zM8.700 14.700c-1 0-1.900-1-1.900-2.100s.8-2.100 1.900-2.100 1.900 1 1.900 2.100-.8 2.100-1.900 2.100zm6.600 0c-1 0-1.900-1-1.900-2.100s.8-2.100 1.900-2.100 1.900 1 1.900 2.100-.8 2.100-1.900 2.100z"/></svg>';
+
+  /** The Discord button; null without an invite (js/config.js). */
+  function makeDiscord(label) {
+    if (!/^https:\/\/(discord\.gg|discord\.com)\//.test(String(JOIN.discord ?? ""))) return null;
+    const link = make("a", "button button--discord");
+    link.innerHTML = DISCORD_ICON;
+    link.append(make("span", "", label));
+    link.href = JOIN.discord;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    return link;
+  }
+
   function makeTabs() {
-    const bar = make("nav", "tabs");
-    bar.setAttribute("aria-label", "The clan's pages");
+    const bar = make("div", "nav-items");
     for (const [id, label] of TABS) {
-      const link = make("a", id === "join" ? "tab tab--join" : "tab", label);
+      if (id === "member") continue;   // (a member's page: opened by their name)
+      const link = make("a", `tab tab--${id}`);
+      link.innerHTML = icon(NAV_ICONS[id]);
+      link.append(make("span", "", label));
       link.href = `#${id}`;
       link.dataset.tab = id;
       bar.appendChild(link);
     }
+    const nav = document.getElementById("nav");
+    const discord = makeDiscord("Discord");
+    const spotted = make("a", "nav-spotted", "Spotted ↗");
+    spotted.href = SPOTTED;
+    spotted.title = "Look yourself up on Spotted";
+    const end = make("div", "nav-end");
+    end.append(spotted, ...(discord ? [discord] : []));
+    nav.append(bar, end);
     return bar;
   }
 
   function showTab() {
     const id = currentTab();
     for (const link of tabBar.querySelectorAll(".tab")) {
-      const on = link.dataset.tab === id;
+      const on = link.dataset.tab === (id === "member" ? "members" : id);
       link.classList.toggle("tab--on", on);
       if (on) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
     for (const [tab, panel] of Object.entries(panels)) panel.element.hidden = tab !== id;
+    hero.hidden = id !== "overview";
     const params = hashParams();
     if (params) panels[id].read?.(params);
     panels[id].draw();
     if (id === "roster" && !data.roster && !data.rosterError) loadRoster();
   }
-  window.addEventListener("hashchange", () => { if (tabBar) showTab(); });
+  window.addEventListener("hashchange", () => { if (tabBar) { showTab(); window.scrollTo(0, 0); } });
 
   // --- Overview -----------------------------------------------------------------------------------------
 
@@ -324,7 +370,7 @@
    * the best at something already has a card, the next best gets this one, so more of the clan shows.
    * The clan log's numbers (WN8, marks, Ace Tankers, the week) add their own cards once it has them.
    */
-  function makeStandouts(clanMembers) {
+  function pickStandouts(clanMembers) {
     const extra = logged();
     const members = clanMembers.map((member) => ({ ...member, ...extra.get(member.accountId), nickname: member.nickname }));
     const seasoned = (member) => member.battles >= STANDOUT_BATTLES;
@@ -363,6 +409,12 @@
       picks.push({ label, member, value: show(member), note: best !== member ? `${best.nickname} is first here too, but already stands out` : "" });
     }
 
+    return picks;
+  }
+
+  let allStandouts = false;   // "Show all" was pressed: stays so when the numbers refresh
+  function makeStandouts(clanMembers) {
+    const picks = pickStandouts(clanMembers);
     const section = make("section", "section");
     section.appendChild(make("h2", "section-title", "Standouts"));
     const list = make("ul", "standouts");
@@ -373,8 +425,16 @@
       item.append(make("span", "standout-label", label), nameWithFlairs(member, "standout-name", fire), make("span", "standout-value", value));
       list.appendChild(item);
     }
-    section.append(list, make("p", "section-note",
-      `One card each: when the best at something already has a card, it goes to the next best. WN8, win rate and damage among members with ${number(STANDOUT_BATTLES)}+ battles.`));
+    const later = [...list.children].slice(STANDOUTS_SHOWN);
+    const note = make("p", "section-note",
+      `One card each: when the best at something already has a card, it goes to the next best. WN8, win rate and damage among members with ${number(STANDOUT_BATTLES)}+ battles.`);
+    section.appendChild(list);
+    const more = make("button", "button button--quiet", `Show all ${number(picks.length)}`);
+    more.type = "button";
+    const open = () => { for (const item of later) item.hidden = false; more.replaceWith(note); };
+    more.addEventListener("click", () => { allStandouts = true; open(); });
+    if (later.length) section.appendChild(more);
+    if (allStandouts || !later.length) open(); else for (const item of later) item.hidden = true;
     return section;
   }
 
@@ -384,8 +444,11 @@
 
   function makePlaying(members) {
     const section = make("section", "section");
-    section.appendChild(make("h2", "section-title", "Playing now"));
+    section.classList.add("playing-part");
     const playing = members.filter(playingNow).sort((a, b) => b.lastBattle - a.lastBattle);
+    const title = make("h2", "section-title", "Playing now");
+    if (playing.length) title.appendChild(make("span", "playing-count", number(playing.length)));
+    section.appendChild(title);
     if (!playing.length) {
       const last = members.filter((member) => member.lastBattle > 0).sort((a, b) => b.lastBattle - a.lastBattle)[0];
       const note = make("p", "panel-note", "Nobody's in battle right now.");
@@ -403,7 +466,7 @@
       list.appendChild(item);
     }
     section.append(list, make("p", "section-note",
-      `Members with a battle in the last ${PLAYING_MINUTES} minutes. Wargaming adds a battle once it's over, so it runs a few minutes behind. Jump in and ask for a platoon!`));
+      `A battle in the last ${PLAYING_MINUTES} minutes. Jump in and ask for a platoon!`));
     return section;
   }
 
@@ -414,47 +477,6 @@
     return (data.log?.members ?? []).filter((member) => member.week?.battles >= WEEK_BATTLES && member.week.damage != null)
       .map((member) => ({ member, week: member.week, points: dayPoints(member.week) }))
       .sort((a, b) => b.points - a.points);
-  }
-
-  function makeMemberOfWeek() {
-    if (!data.log) return null;
-    const ranked = bestOfWeek();
-    const section = make("section", "section");
-    section.appendChild(make("h2", "section-title", "Member of the week"));
-    const card = make("div", `mvp mvp--week${ranked.length ? "" : " mvp--empty"}`);
-    const badge = make("span", "mvp-badge", "★");
-    badge.setAttribute("aria-hidden", "true");
-    const body = make("div", "mvp-body");
-    if (!ranked.length) {
-      body.append(make("span", "mvp-name", "Up for grabs"),
-        make("span", "mvp-line", `No one has played ${WEEK_BATTLES} battles this week yet. The best week takes it.`));
-      card.append(badge, body);
-      section.appendChild(card);
-      return section;
-    }
-    const [{ member, week, points }, ...rest] = ranked;
-    const line = [
-      `${number(week.battles)} battles`,
-      `${percent((week.wins / week.battles) * 100)} won`,
-      `${number(week.damage / week.battles)} damage`,
-      `${(week.frags / week.battles).toFixed(1)} kills`,
-      `${(week.spotted / week.battles).toFixed(1)} spots a battle`,
-    ].join(" · ");
-    body.append(nameWithFlairs(member, "mvp-name"), make("span", "mvp-line", line));
-    if (rest.length) {
-      const runners = make("span", "mvp-runners", "Next: ");
-      rest.slice(0, MVP_RUNNERS_UP).forEach(({ member: other, points: theirs }, index) => {
-        if (index) runners.append(", ");
-        runners.append(nameLink(other.nickname, "mvp-runner"), ` (${theirs.toFixed(1)})`);
-      });
-      body.appendChild(runners);
-    }
-    const score = make("div", "mvp-score");
-    score.append(make("strong", "", points.toFixed(1)), make("span", "", "points a battle"));
-    card.append(badge, body, score);
-    section.append(card, make("p", "section-note",
-      `The best battles since ${shortDate(data.log.since)}, with ${WEEK_BATTLES}+ battles. Points as for the MVP of the day.`));
-    return section;
   }
 
   // --- MVP of the day: the best battles today (or yesterday, until someone has played enough today) -------
@@ -471,81 +493,50 @@
       .sort((a, b) => b.points - a.points);
   }
 
-  function makeMvp() {
-    let key = "today";
-    let ranked = bestOfDay(key);
-    if (!ranked.length) { key = "yesterday"; ranked = bestOfDay(key); }
-    if (!data.log) return null;   // no clan log: nothing to go on
-    const section = make("section", "section");
-    section.appendChild(make("h2", "section-title", key === "today" || !ranked.length ? "MVP of the day" : "Yesterday's MVP"));
-    if (!ranked.length) {
-      // Nobody has played enough yet today (and there's no yesterday): an empty card that says what it takes.
-      const empty = make("div", "mvp mvp--empty");
-      const badge = make("span", "mvp-badge", "MVP");
-      badge.setAttribute("aria-hidden", "true");
-      const body = make("div", "mvp-body");
-      body.append(make("span", "mvp-name", "Up for grabs"),
-        make("span", "mvp-line", `No one has played ${MVP_BATTLES} battles yet today. The best battles of the day take it.`));
-      empty.append(badge, body);
-      section.appendChild(empty);
-      return section;
-    }
-    const [{ member, day, points }, ...rest] = ranked;
-    const card = make("div", "mvp");
-    const badge = make("span", "mvp-badge", "MVP");
-    badge.setAttribute("aria-hidden", "true");
-    const body = make("div", "mvp-body");
-    const line = [
-      `${number(day.battles)} battles`,
-      `${percent((day.wins / day.battles) * 100)} won`,
-      `${number(day.damage / day.battles)} damage`,
-      `${(day.frags / day.battles).toFixed(1)} kills`,
-      `${(day.spotted / day.battles).toFixed(1)} spots a battle`,
-    ].join(" · ");
-    body.append(nameWithFlairs(member, "mvp-name"), make("span", "mvp-line", line));
-    if (rest.length) {
-      const runners = make("span", "mvp-runners", "Next: ");
-      rest.slice(0, MVP_RUNNERS_UP).forEach(({ member: other, points: theirs }, index) => {
-        if (index) runners.append(", ");
-        runners.append(nameLink(other.nickname, "mvp-runner"), ` (${theirs.toFixed(1)})`);
-      });
-      body.appendChild(runners);
-    }
-    const score = make("div", "mvp-score");
-    score.append(make("strong", "", points.toFixed(1)), make("span", "", "points a battle"));
-    card.append(badge, body, score);
-    // When the day starts, in the visitor's own time (midnight UTC).
-    const start = new Date(`${data.log.today}T00:00:00Z`);
-    if (key === "yesterday") start.setUTCDate(start.getUTCDate() - 1);
-    const from = start.toLocaleString([], key === "today" ? { hour: "2-digit", minute: "2-digit" } : { weekday: "long", hour: "2-digit", minute: "2-digit" });
-    section.append(card, make("p", "section-note",
-      `The best battles ${key === "today" ? `since ${from}` : `of the day from ${from}`}, with ${MVP_BATTLES}+ battles. Points a battle: a win 2, every 500 damage 1, a kill 2, a tank spotted 1.`));
-    return section;
-  }
+  // --- Best players: MVP of the day, member of the week and the week's top 3 in one part --------------------
 
-  /** The three who gained the most score this week. */
-  function makePodium() {
+  function makeBest() {
+    if (!data.log) return null;
     const section = make("section", "section");
-    section.appendChild(make("h2", "section-title", "Top 3 this week"));
-    const log = data.log;
-    const top = (log?.members ?? []).filter((member) => member.week?.score > 0)
-      .sort((a, b) => b.week.score - a.week.score).slice(0, 3);
-    if (!top.length) {
-      section.appendChild(make("p", "panel-note", !log ? logMissing() : "The first weekly numbers come in after a day: the clan log keeps a snapshot a day."));
-      return section;
-    }
-    const podium = make("ol", "podium");
-    top.forEach((member, index) => {
-      const item = make("li", `podium-place podium-place--${index + 1}`);
-      const rank = rankOf(member.score ?? 0);
-      const rankName = make("span", "rank-pill", rank[1]);
-      rankName.style.setProperty("--rank", rank[2]);
-      item.append(make("span", "podium-number", `${index + 1}`), nameWithFlairs(member, "podium-name"), rankName,
-        make("strong", "podium-gain", `${signed(member.week.score)} score`),
-        make("span", "podium-line", `${number(member.week.battles)} battles${member.week.wn8 ? ` · WN8 ${signed(member.week.wn8)}` : ""}`));
-      podium.appendChild(item);
+    const row = make("div", "best");
+    const card = (kind, badge, title, ranked, key, empty) => {
+      const box = make("div", `best-card best-card--${kind}`);
+      const mark = make("span", "best-badge", badge);
+      mark.setAttribute("aria-hidden", "true");
+      const head = make("div", "best-head");
+      head.append(mark, make("h3", "best-title", title));
+      box.appendChild(head);
+      if (!ranked.length) { box.append(make("strong", "best-name", "Up for grabs"), make("p", "best-line", empty)); return box; }
+      const [{ member, points }, ...rest] = ranked, day = ranked[0][key];
+      const who = make("div", "best-who");
+      const score = make("span", "best-score");
+      score.append(make("strong", "", points.toFixed(1)), " points a battle");
+      who.append(nameWithFlairs(member, "best-name"), score);
+      box.append(who, make("p", "best-line", `${number(day.battles)} battles · ${Math.round((day.wins / day.battles) * 100)}% won · ${number(day.damage / day.battles)} damage`));
+      if (rest.length) {
+        const next = make("p", "best-next", "Next: ");
+        rest.slice(0, MVP_RUNNERS_UP).forEach((other, index) => next.append(index ? ", " : "", nameLink(other.member.nickname, "mvp-runner"), ` ${other.points.toFixed(1)}`));
+        box.appendChild(next);
+      }
+      return box;
+    };
+    const today = bestOfDay("today"), yesterday = bestOfDay("yesterday");
+    row.append(
+      card("day", "MVP", today.length || !yesterday.length ? "MVP of the day" : "Yesterday's MVP", today.length ? today : yesterday, "day", `Play ${MVP_BATTLES} battles today: the best ones take it.`),
+      card("week", "★", "Member of the week", bestOfWeek(), "week", `Play ${WEEK_BATTLES} battles this week: the best ones take it.`));
+    const top = make("div", "best-card best-card--top");
+    const list = make("ol", "best-top");
+    data.log.members.filter((member) => member.week?.score > 0).sort((a, b) => b.week.score - a.week.score).slice(0, 3).forEach((member, index) => {
+      const item = make("li", `best-place best-place--${index + 1}`);
+      item.append(make("span", "best-number", String(index + 1)), nameWithFlairs(member, "best-place-name"), make("span", "podium-gain", signed(member.week.score)));
+      list.appendChild(item);
     });
-    section.append(podium, make("p", "section-note", `Score gained since ${shortDate(log.since)}. See the Scoreboard for everyone.`));
+    top.append(make("h3", "best-title", "Most score this week"), list.children.length ? list : make("p", "best-line", "The first weekly numbers come in after a day."));
+    row.appendChild(top);
+    const how = make("details", "how how--small");
+    how.append(make("summary", "", "How it's counted"), make("p", "",
+      `Points a battle: a win 2, every 500 damage 1, a kill 2, a tank spotted 1. The day needs ${MVP_BATTLES}+ battles, the week ${WEEK_BATTLES}+ (since ${shortDate(data.log.since)}).`));
+    section.append(make("h2", "section-title", "Best players"), row, how);
     return section;
   }
 
@@ -782,6 +773,74 @@
     return section;
   }
 
+  // --- When we play (js/config.js: about.play), in the visitor's own time ----------------------------------
+
+  /** The moment a clock in `zone` shows this. */
+  function zoneTime(year, month, day, hour, minute, zone) {
+    const wanted = Date.UTC(year, month, day, hour, minute);
+    const shown = (at) => {
+      const part = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" })
+        .formatToParts(at).map(({ type, value }) => [type, Number(value)]));
+      return Date.UTC(part.year, part.month - 1, part.day, part.hour, part.minute);
+    };
+    return wanted - (shown(wanted) - wanted);
+  }
+
+  /** The evening under way or the next one: { from, to } (ms); null without the days. */
+  function nextEvening(play, now = Date.now()) {
+    if (!play?.days?.length) return null;
+    const [hour, minute] = play.from.split(":").map(Number);
+    const [day, month, year] = new Intl.DateTimeFormat("en-GB", { timeZone: play.zone, day: "2-digit", month: "2-digit", year: "numeric" }).format(now).split("/").map(Number);
+    for (let ahead = -1; ahead <= 7; ahead++) {
+      const date = new Date(Date.UTC(year, month - 1, day + ahead));
+      if (!play.days.includes(date.getUTCDay())) continue;
+      const from = zoneTime(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), hour, minute, play.zone);
+      const to = from + play.hours * 3600000;
+      if (to > now) return { from, to };
+    }
+    return null;
+  }
+
+  function makeEvening() {
+    const card = make("section", "section evening");
+    const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const draw = () => {
+      const evening = nextEvening(ABOUT?.play);
+      const label = make("h2", "section-title", evening ? "Next clan evening" : "Clan evenings");
+      const box = make("div", "evening-box");
+      if (!evening) {
+        box.append(make("strong", "evening-big", ABOUT?.schedule ?? ""), make("span", "evening-when", ABOUT?.days ?? ""));
+        card.replaceChildren(label, box);
+        return;
+      }
+      const now = Date.now(), on = now >= evening.from;
+      const minutes = Math.max(1, Math.round(((on ? evening.to : evening.from) - now) / 60000));
+      const hours = Math.floor(minutes / 60), days = Math.floor(hours / 24);
+      const left = days ? `${days} d ${hours % 24} h` : hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
+      if (on) label.textContent = "Clan evening";
+      const today = new Date(evening.from).toDateString() === new Date(now).toDateString();
+      box.append(make("strong", "evening-big", on ? "On now" : `in ${left}`),
+        make("span", "evening-when", `${today ? "Today" : new Date(evening.from).toLocaleDateString([], { weekday: "long" })}, ${clock(evening.from)} to ${clock(evening.to)} your time`));
+      card.replaceChildren(label, box);
+    };
+    draw();
+    const timer = setInterval(() => (card.isConnected ? draw() : clearInterval(timer)), 30000);
+    return card;
+  }
+
+  /** "About us" in three lines; all of it is on the Join page. */
+  function makeShort() {
+    const list = make("ul", "short");
+    for (const [symbol, text] of ABOUT?.short ?? []) {
+      const item = make("li", "short-line");
+      const words = make("span");
+      words.append(...withHighlights(text));
+      item.append(aboutIcon(symbol), words);
+      list.appendChild(item);
+    }
+    return list;
+  }
+
   function makeOverview() {
     const element = make("div", "panel");
     return {
@@ -789,14 +848,14 @@
       draw() {
         if (!data.clan) return;
         const members = data.clan.members ?? [];
+        const now = make("div", "now");
+        now.append(makePlaying(members), makeEvening());
         const row = make("div", "overview-row");
-        row.append(makePodium(), makeFeed());
-        // MVP of the day and Member of the week, side by side on a wide screen.
-        const best = [makeMvp(), makeMemberOfWeek()].filter(Boolean);
-        const bestRow = make("div", "mvp-row");
-        bestRow.append(...best);
-        element.replaceChildren(...(ABOUT ? [makeAbout()] : []), makeStats(members), makePlaying(members),
-          ...(best.length ? [bestRow] : []), makeStandouts(members), row, makeTrends());
+        const numbers = make("section", "section");
+        numbers.append(make("h2", "section-title", "The clan in numbers"), makeStats(members));
+        row.append(makeFeed(), numbers);
+        const best = makeBest();
+        element.replaceChildren(now, ...(best ? [best] : []), makeStandouts(members), row);
       },
     };
   }
@@ -915,6 +974,130 @@
     return { element, draw, read };
   }
 
+  // --- A member's page (#member?name=…): their numbers, their week, marks, awards and favorite tanks ---------
+
+  function makeMember() {
+    const element = make("div", "panel");
+    let name = "";
+    const draw = () => {
+      if (!data.clan) return;
+      const base = data.clan.members.find((member) => member.nickname.toLowerCase() === name.toLowerCase());
+      const back = make("a", "member-back", "← All members");
+      back.href = "#members";
+      if (!base) { element.replaceChildren(back, make("p", "panel-note", name ? `${name} isn't in the clan (any more).` : "Pick a member.")); return; }
+      const all = data.clan.members, extra = logged(), log = extra.get(base.accountId), member = { ...base, ...log, nickname: base.nickname };
+      const winRate = per(member.wins, member.battles) * 100;
+      const place = (value) => 1 + all.filter((other) => value({ ...other, ...extra.get(other.accountId) }) > value(member)).length;
+
+      const head = make("header", "member-head");
+      const state = activity(member);
+      const words = make("div");
+      const title = make("h1", "member-title", member.nickname);
+      const line = make("div", "member-name-line");
+      line.append(title, ...flairs(member.accountId));
+      const facts = make("p", "member-facts", `${member.roleName}${member.joined ? ` · in the clan since ${new Date(member.joined * 1000).toLocaleDateString(undefined, { month: "long", year: "numeric" })}` : ""}`);
+      const last = make("span", `last last--${state.id}`, state.id === "now" ? "Playing now" : member.lastBattle ? `Last battle ${ago(member.lastBattle)}` : "Never played");
+      words.append(line, facts, last);
+      const spotted = make("a", "button button--quiet", "All stats on Spotted ↗");
+      spotted.href = playerLink(member.nickname);
+      head.append(words, spotted);
+
+      const tiles = make("div", "stats");
+      const tile = (value, label, colour = "", note = "") => {
+        const item = make("div", "stat"), big = make("span", "stat-value", value);
+        if (colour) big.style.color = colour;
+        item.append(big, make("span", "stat-label", label));
+        if (note) item.appendChild(make("span", "stat-place", note));
+        tiles.appendChild(item);
+      };
+      const inClan = (value) => `#${place(value)} in the clan`;
+      tile(member.wn8 == null ? "–" : number(member.wn8), "WN8", wn8Colour(member.wn8), member.wn8 == null ? "" : inClan((m) => m.wn8 ?? -1));
+      tile(member.battles ? percent(winRate) : "–", "Win rate", member.battles ? winColour(winRate) : "", inClan((m) => per(m.wins, m.battles)));
+      tile(number(per(member.damage, member.battles)), "Avg. damage", "", inClan((m) => per(m.damage, m.battles)));
+      tile(number(member.battles), "Battles", "", inClan((m) => m.battles));
+      tile(number(member.rating), "Personal rating", "", inClan((m) => m.rating));
+
+      const part = (label, ...content) => { const box = make("section", "section member-part"); box.append(make("h2", "section-title", label), ...content); return box; };
+      const parts = make("div", "member-parts");
+
+      const week = member.week;
+      const rows = make("dl", "member-list");
+      const row = (label, value, colour = "") => { const dd = make("dd", "", value); if (colour) dd.style.color = colour; rows.append(make("dt", "", label), dd); };
+      if (week?.battles) {
+        row("Battles", number(week.battles));
+        row("Won", percent((week.wins / week.battles) * 100), winColour((week.wins / week.battles) * 100));
+        if (week.damage != null) { row("Damage a battle", number(week.damage / week.battles)); row("Kills a battle", (week.frags / week.battles).toFixed(1)); row("Spots a battle", (week.spotted / week.battles).toFixed(1)); }
+        if (week.score != null) row("Score", signed(week.score), "var(--green)");
+      }
+      parts.appendChild(part("This week", week?.battles ? rows : make("p", "panel-note", "No battles this week.")));
+
+      if (member.score != null) {
+        const rank = rankOf(member.score), next = RANKS.find(([min]) => min > member.score);
+        const box = make("div", "member-rank");
+        const pill = make("span", "rank-pill", rank[1]);
+        pill.style.setProperty("--rank", rank[2]);
+        const bar = make("span", "member-bar"), fill = make("span");
+        fill.style.width = `${next ? ((member.score - rank[0]) / (next[0] - rank[0])) * 100 : 100}%`;
+        fill.style.background = rank[2];
+        bar.appendChild(fill);
+        const top = make("div", "member-rank-top");
+        top.append(make("strong", "", number(member.score)), pill);
+        box.append(top, bar, make("p", "best-line", next ? `${number(next[0] - member.score)} to ${next[1]}` : "The top rank"));
+        const marks = make("div", "member-marks");
+        for (const [count, label] of [[member.marks?.[2], "three marks"], [member.marks?.[1], "two marks"], [member.marks?.[0], "one mark"], [member.aces, "Ace Tankers"]]) {
+          const item = make("span");
+          item.append(make("strong", "", number(count ?? 0)), label);
+          marks.appendChild(item);
+        }
+        box.appendChild(marks);
+        parts.appendChild(part("Score and marks", box));
+      }
+
+      const awards = [];
+      const day = bestOfDay("today"), first = day.length ? day : bestOfDay("yesterday");
+      if (first[0]?.member.accountId === member.accountId) awards.push(day.length ? "MVP of the day" : "Yesterday's MVP");
+      if (bestOfWeek()[0]?.member.accountId === member.accountId) awards.push("Member of the week");
+      const pick = pickStandouts(all).find((one) => one.member.accountId === member.accountId);
+      if (pick) awards.push(pick.label);
+      const events = (data.log?.feed ?? []).filter((event) => event.name === member.nickname && FEED_TEXT[event.type]);
+      if (awards.length || events.length) {
+        const list = make("ul", "member-awards");
+        for (const award of awards) list.appendChild(make("li", "member-award", award));
+        const feed = make("ul", "feed");
+        for (const event of events) {
+          const item = make("li", `feed-item feed-item--${event.type}`), text = make("span", "feed-text");
+          text.append(...FEED_TEXT[event.type](event));
+          item.append(make("span", "feed-dot"), text, make("time", "feed-when", ago(event.at)));
+          feed.appendChild(item);
+        }
+        parts.appendChild(part("Right now", ...(awards.length ? [list] : []), ...(events.length ? [feed] : [])));
+      }
+
+      const tanks = make("ul", "member-tanks");
+      if (!data.roster) tanks.appendChild(make("li", "panel-note", data.rosterError || "Loading their tanks…"));
+      else {
+        const played = data.roster.tanks.map((tank) => ({ tank, own: tank.players.find((player) => player.accountId === member.accountId) })).filter(({ own }) => own)
+          .sort((a, b) => b.own.battles - a.own.battles).slice(0, 6);
+        for (const { tank, own } of played) {
+          const item = make("li", "member-tank"), image = make("img", "tank-image"), info = make("span", "tank-info"), src = safeImage(tank.image);
+          if (src) image.src = src;
+          image.alt = "";
+          const rate = per(own.wins, own.battles) * 100, won = make("span", "", percent(rate));
+          won.style.color = winColour(rate);
+          const meta = make("span", "tank-meta", `${number(own.battles)} battles · `);
+          meta.append(won, " won");
+          info.append(make("span", "tank-name", `${ROMAN[tank.tier]} ${tank.name}`), meta);
+          item.append(image, info);
+          tanks.appendChild(item);
+        }
+        if (!played.length) tanks.appendChild(make("li", "panel-note", "No tanks from tier VI up yet."));
+      }
+      element.replaceChildren(back, head, tiles, parts, part("Most played tanks", tanks));
+      if (!data.roster && !data.rosterError) loadRoster();
+    };
+    return { element, draw, read(params) { name = params.get("name") ?? ""; } };
+  }
+
   function makeRow(member, fire) {
     const row = make("tr");
     const cell = (content, className = "") => {
@@ -1019,7 +1202,7 @@
         });
         how.append(rules, ranks);
         section.appendChild(how);
-        element.replaceChildren(section);
+        element.replaceChildren(section, makeTrends());
       },
     };
   }
@@ -1131,7 +1314,7 @@
     } catch (error) {
       data.rosterError = error.message;
     }
-    if (currentTab() === "roster") panels.roster.draw();
+    if (["roster", "member"].includes(currentTab())) panels[currentTab()].draw();
   }
 
   // --- Join ---------------------------------------------------------------------------------------------
@@ -1155,7 +1338,6 @@
         const clan = data.clan;
         const section = make("section", "section join");
         section.appendChild(make("h2", "join-title", `Join ${clan.name} [${clan.tag}]`));
-        if (ABOUT) section.appendChild(makeFacts());
         if (!NEEDS.length) {
           section.append(make("p", "join-welcome", "Everyone's welcome 👋"),
             ...(JOIN.welcome ? [make("p", "join-lead", JOIN.welcome)] : []));
@@ -1212,7 +1394,7 @@
         }
         ways.appendChild(buttons);
         section.appendChild(ways);
-        element.replaceChildren(section);
+        element.replaceChildren(section, ...(ABOUT ? [makeAbout()] : []));
       },
     };
   }
@@ -1266,7 +1448,8 @@
       panels.scoreboard = makeScoreboard();
       panels.roster = makeRoster();
       panels.join = makeJoin();
-      app.replaceChildren(nextHero, tabBar, ...Object.values(panels).map((panel) => panel.element));
+      panels.member = makeMember();
+      app.replaceChildren(nextHero, ...Object.values(panels).map((panel) => panel.element));
     } else {
       hero.replaceWith(nextHero);
     }
